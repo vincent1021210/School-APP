@@ -107,9 +107,13 @@ export default function App() {
             errorMessage={errorMessage}
             changingDay={changingDay}
             changeDayMessage={changeDayMessage}
+            refreshing={refreshing}
             onGoSync={() => setTab('sync')}
             onChangeDay={() => {
               void changeDay()
+            }}
+            onRefresh={() => {
+              void refresh()
             }}
           />
         )}

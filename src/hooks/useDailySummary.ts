@@ -15,6 +15,7 @@ import {
 import type { DailySummary, FetchStatus } from '../types'
 
 const POLL_MS = 15 * 60 * 1000
+const EMPTY_POLL_MS = 2.5 * 60 * 1000
 
 function applySyncMessage(
   source?: string,
@@ -57,7 +58,17 @@ export function useDailySummary(enabled = true) {
   const dayRef = useRef(localTodayKey())
 
   const applySummary = useCallback((data: DailySummary) => {
-    setSummary(data)
+    setSummary((prev) => {
+      if (
+        data.notices.length === 0 &&
+        prev &&
+        prev.notices.length > 0 &&
+        isSameCalendarDay(prev.dateLabel)
+      ) {
+        return prev
+      }
+      return data
+    })
     setLastSyncAt(data.updatedAt ?? new Date().toISOString())
     setStatus('ok')
   }, [])
@@ -202,12 +213,15 @@ export function useDailySummary(enabled = true) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled])
 
+  const noticeCount = summary?.notices.length ?? 0
+
   useEffect(() => {
     if (!enabled) return
 
     const tick = () => {
       const today = localTodayKey()
-      if (today !== dayRef.current || shouldForceEnsureToday()) {
+      const empty = (loadCachedSummary()?.notices.length ?? 0) === 0
+      if (today !== dayRef.current || shouldForceEnsureToday() || empty) {
         dayRef.current = today
         void ensureToday(true).then(() => refresh({ silent: true }))
         return
@@ -215,7 +229,8 @@ export function useDailySummary(enabled = true) {
       void refresh({ silent: true })
     }
 
-    const timer = window.setInterval(tick, POLL_MS)
+    const interval = noticeCount === 0 ? EMPTY_POLL_MS : POLL_MS
+    const timer = window.setInterval(tick, interval)
     const onVisible = () => {
       if (document.visibilityState === 'visible') tick()
     }
@@ -225,7 +240,7 @@ export function useDailySummary(enabled = true) {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [enabled, ensureToday, refresh])
+  }, [enabled, ensureToday, noticeCount, refresh])
 
   return {
     summary,
@@ -239,7 +254,7 @@ export function useDailySummary(enabled = true) {
     refresh: () => refresh({ silent: false }),
     syncLegacy,
     changeDay,
-    noticeCount: summary?.notices.length ?? 0,
+    noticeCount,
     subjectCount: summary?.subjects.length ?? 0,
   }
 }

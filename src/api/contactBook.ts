@@ -96,6 +96,10 @@ export function loadCachedSummary(): DailySummary | null {
   }
 }
 
+export function cachedNoticeCount(): number {
+  return loadCachedSummary()?.notices.length ?? 0
+}
+
 export function clearCachedSummary(): void {
   try {
     localStorage.removeItem(STORAGE_KEY)
@@ -125,12 +129,32 @@ export function markEnsuredToday(): void {
   }
 }
 
-/** 每個台北日曆日第一次開啟，或快取已跨日時，應強制再同步舊版 */
+/** 每個台北日曆日第一次開啟、快取已跨日、或今天仍是 0 則，應強制再同步舊版 */
 export function shouldForceEnsureToday(): boolean {
-  return loadLastEnsureDay() !== localTodayKey()
+  if (loadLastEnsureDay() !== localTodayKey()) return true
+  return cachedNoticeCount() === 0
 }
 
 function saveCache(summary: DailySummary): void {
+  const incomingCount = summary.notices.length
+  const existing = (() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (!raw) return null
+      return normalizeSummary(JSON.parse(raw))
+    } catch {
+      return null
+    }
+  })()
+  // 空白不當最終結果：已有當天事項時，不讓空回應蓋掉
+  if (
+    incomingCount === 0 &&
+    existing &&
+    existing.notices.length > 0 &&
+    isSameCalendarDay(existing.dateLabel)
+  ) {
+    return
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(summary))
   const stamp = summary.updatedAt ?? new Date().toISOString()
   localStorage.setItem(STORAGE_META_KEY, stamp)

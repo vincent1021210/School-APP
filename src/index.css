@@ -311,6 +311,11 @@ a {
   color: var(--muted);
 }
 
+.empty-notices {
+  display: grid;
+  gap: 12px;
+}
+
 .notice-list {
   margin: 0;
   padding-left: 1.2rem;

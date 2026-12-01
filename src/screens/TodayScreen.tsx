@@ -6,8 +6,10 @@ type Props = {
   errorMessage: string | null
   changingDay?: boolean
   changeDayMessage?: string | null
+  refreshing?: boolean
   onGoSync: () => void
   onChangeDay?: () => void
+  onRefresh?: () => void
 }
 
 function formatDateLabel(summary: DailySummary | null): string {
@@ -26,12 +28,15 @@ export function TodayScreen({
   errorMessage,
   changingDay = false,
   changeDayMessage = null,
+  refreshing = false,
   onGoSync,
   onChangeDay,
+  onRefresh,
 }: Props) {
   const notices = summary?.notices ?? []
   const subjects = summary?.subjects ?? []
   const loading = status === 'loading' && !summary
+  const busy = changingDay || loading || refreshing
 
   return (
     <section className="screen today-screen">
@@ -45,7 +50,7 @@ export function TodayScreen({
               type="button"
               className="btn primary wide"
               onClick={onChangeDay}
-              disabled={changingDay || loading}
+              disabled={busy}
             >
               {changingDay ? '正在換成當天…' : '換天'}
             </button>
@@ -96,11 +101,38 @@ export function TodayScreen({
       <div className="panel">
         <h2>今日聯絡事項</h2>
         {notices.length === 0 ? (
-          <p className="empty-copy">
-            {summary
-              ? `今日尚無聯絡事項（已同步${summary.dateLabel ? ` · ${summary.dateLabel}` : ''}）。`
-              : '尚無快取資料。請到「更新」同步。'}
-          </p>
+          <div className="empty-notices">
+            <p className="empty-copy">
+              {summary
+                ? `今日尚無聯絡事項（已同步${summary.dateLabel ? ` · ${summary.dateLabel}` : ''}）。會自動再抓當天。`
+                : '尚無快取資料。請更新或換天。'}
+            </p>
+            <div className="row-actions">
+              {onChangeDay && (
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={onChangeDay}
+                  disabled={busy}
+                >
+                  {changingDay ? '正在換成當天…' : '換天'}
+                </button>
+              )}
+              {onRefresh && (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={onRefresh}
+                  disabled={busy}
+                >
+                  {refreshing || status === 'loading' ? '更新中…' : '立即更新'}
+                </button>
+              )}
+              <button type="button" className="btn ghost" onClick={onGoSync}>
+                前往更新頁
+              </button>
+            </div>
+          </div>
         ) : (
           <ol className="notice-list">
             {notices.map((item, index) => (

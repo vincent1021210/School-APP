@@ -1241,11 +1241,28 @@ function isAllowedMailSender_() {
   return actor === normalizeEmail_(MAIL_FROM);
 }
 
+var MAIL_SENT_PROP = 'lastMailDate';
+
+function getLastMailDate_() {
+  try {
+    return String(PropertiesService.getScriptProperties().getProperty(MAIL_SENT_PROP) || '');
+  } catch (err) {
+    return '';
+  }
+}
+
+function markMailSentToday_(todayKey) {
+  try {
+    PropertiesService.getScriptProperties().setProperty(MAIL_SENT_PROP, todayKey);
+  } catch (err) {}
+}
+
 /** 編輯器請選這個執行（會跳出授權；允許後立刻寄給已訂閱信箱） */
 function sendDailyMailNow() {
   // 不可 try/catch：沒授權時必須讓編輯器跳出「審查權限」
   MailApp.getRemainingDailyQuota();
   var result = sendDailyContactBookMail_();
+  if (result && result.skipped) return result;
   if (!result || result.failed || !result.sent) {
     throw new Error(result && result.message ? result.message : '寄信失敗');
   }
@@ -1262,7 +1279,7 @@ function removeDailyMailTriggers_() {
   }
 }
 
-/** 用 patspats799 這個專案執行一次：每天台北 06:00 寄聯絡簿 */
+/** 用 patspats799 這個專案執行一次：每天台北 06:00 寄，07:30／12:10 空白則補寄 */
 function installDailyMailTrigger() {
   if (!isAllowedMailSender_()) {
     removeDailyMailTriggers_();
@@ -1270,15 +1287,25 @@ function installDailyMailTrigger() {
   }
   MailApp.getRemainingDailyQuota();
   removeDailyMailTriggers_();
+  var tz = 'Asia/Taipei';
+  ScriptApp.newTrigger('sendDailyMailNow').timeBased().atHour(6).everyDays(1).inTimezone(tz).create();
   ScriptApp.newTrigger('sendDailyMailNow')
     .timeBased()
-    .atHour(6)
+    .atHour(7)
+    .nearMinute(30)
     .everyDays(1)
-    .inTimezone('Asia/Taipei')
+    .inTimezone(tz)
+    .create();
+  ScriptApp.newTrigger('sendDailyMailNow')
+    .timeBased()
+    .atHour(12)
+    .nearMinute(10)
+    .everyDays(1)
+    .inTimezone(tz)
     .create();
   return {
     ok: true,
-    message: '已安裝每天 06:00（Asia/Taipei）寄信觸發器',
+    message: '已安裝每天 06:00、07:30、12:10（Asia/Taipei）寄信／補寄觸發器',
     handler: 'sendDailyMailNow',
   };
 }
@@ -1306,8 +1333,28 @@ function sendDailyContactBookMail_() {
       message: '已略過：僅 ' + MAIL_FROM + ' 可寄信',
     };
   }
-  var subscribers = listActiveMailSubscribers_();
+
+  var tz = Session.getScriptTimeZone();
+  var todayKey = Utilities.formatDate(new Date(), tz, 'yyyy/MM/dd');
+  if (getLastMailDate_() === todayKey) {
+    var already = getDailySummaryFast_();
+    return {
+      ok: true,
+      sent: 0,
+      failed: 0,
+      skipped: 'already_sent',
+      dateLabel: todayKey,
+      noticeCount: (already.notices || []).length,
+      message: '今天已寄過聯絡簿',
+    };
+  }
+
+  try {
+    ensureTodayReady(true);
+  } catch (syncErr) {}
+  invalidateDailyCache_();
   var summary = getDailySummaryFast_();
+  var subscribers = listActiveMailSubscribers_();
   if (!subscribers.length) {
     return {
       ok: true,
@@ -1317,6 +1364,18 @@ function sendDailyContactBookMail_() {
       dateLabel: summary.dateLabel || '',
       noticeCount: (summary.notices || []).length,
       message: '尚無已輸入 Gmail 的訂閱者',
+    };
+  }
+
+  if (!(summary.notices || []).length) {
+    return {
+      ok: true,
+      sent: 0,
+      failed: 0,
+      skipped: 'empty_today',
+      dateLabel: todayKey,
+      noticeCount: 0,
+      message: '今天尚無聯絡事項，暫不寄信（07:30／12:10 會再試）',
     };
   }
 
@@ -1336,6 +1395,8 @@ function sendDailyContactBookMail_() {
       );
     }
   }
+  if (sent > 0) markMailSentToday_(todayKey);
+
   return {
     ok: sent > 0,
     sent: sent,
