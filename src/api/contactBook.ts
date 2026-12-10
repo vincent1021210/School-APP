@@ -135,7 +135,7 @@ export function shouldForceEnsureToday(): boolean {
   return cachedNoticeCount() === 0
 }
 
-function saveCache(summary: DailySummary): void {
+function saveCache(summary: DailySummary, opts?: { allowEmpty?: boolean }): void {
   const incomingCount = summary.notices.length
   const existing = (() => {
     try {
@@ -146,8 +146,9 @@ function saveCache(summary: DailySummary): void {
       return null
     }
   })()
-  // 空白不當最終結果：已有當天事項時，不讓空回應蓋掉
+  // 空白不當最終結果：已有當天事項時，不讓空回應蓋掉（換天／明確覆寫除外）
   if (
+    !opts?.allowEmpty &&
     incomingCount === 0 &&
     existing &&
     existing.notices.length > 0 &&
@@ -266,7 +267,11 @@ export type LegacySyncResult = {
   replaced?: boolean
 }
 
-function parseSyncResult(parsed: unknown, fallbackError: string): LegacySyncResult {
+function parseSyncResult(
+  parsed: unknown,
+  fallbackError: string,
+  opts?: { allowEmptyCache?: boolean },
+): LegacySyncResult {
   if (!parsed || typeof parsed !== 'object') {
     throw new ContactBookApiError('同步回傳格式無法辨識', 'parse')
   }
@@ -281,7 +286,9 @@ function parseSyncResult(parsed: unknown, fallbackError: string): LegacySyncResu
   let summary: DailySummary | undefined
   if (data.summary) {
     summary = normalizeSummary(data.summary)
-    saveCache(summary)
+    saveCache(summary, {
+      allowEmpty: Boolean(opts?.allowEmptyCache || data.replaced === true),
+    })
   }
 
   return {
@@ -310,12 +317,14 @@ export async function syncFromLegacyBoard(): Promise<LegacySyncResult> {
 
 /**
  * 換天：向後端取當天資料，依日期覆寫聯絡簿（其他日期列保留）。
+ * 允許空結果寫入快取，否則畫面會一直卡在換天前的事項。
  */
 export async function changeContactBookDay(): Promise<LegacySyncResult> {
   clearCachedSummary()
   return parseSyncResult(
     await fetchGasAction('changeDay', undefined, 45000),
     '換天失敗',
+    { allowEmptyCache: true },
   )
 }
 

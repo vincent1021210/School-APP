@@ -57,9 +57,10 @@ export function useDailySummary(enabled = true) {
   const [changeDayMessage, setChangeDayMessage] = useState<string | null>(null)
   const dayRef = useRef(localTodayKey())
 
-  const applySummary = useCallback((data: DailySummary) => {
+  const applySummary = useCallback((data: DailySummary, opts?: { allowEmpty?: boolean }) => {
     setSummary((prev) => {
       if (
+        !opts?.allowEmpty &&
         data.notices.length === 0 &&
         prev &&
         prev.notices.length > 0 &&
@@ -162,20 +163,27 @@ export function useDailySummary(enabled = true) {
     try {
       const result = await changeContactBookDay()
       if (result.summary) {
-        applySummary(result.summary)
+        applySummary(result.summary, { allowEmpty: true })
         markEnsuredToday()
         dayRef.current = localTodayKey()
       } else {
         const data = await fetchDailySummary()
-        applySummary(data)
+        applySummary(data, { allowEmpty: true })
         markEnsuredToday()
         dayRef.current = localTodayKey()
       }
       setStatus('ok')
       const today = localTodayKey()
+      const keptCount = result.noticeCount ?? result.summary?.notices.length ?? 0
       if (result.skippedWrite) {
-        setChangeDayMessage(null)
-        setErrorMessage(result.message ?? '無法取得當天資料，聯絡簿未改寫')
+        // 舊版 iframe 讀不到時仍可能已保留今日資料；不要打成整頁錯誤
+        const soft =
+          result.message ||
+          (keptCount > 0
+            ? '公佈欄暫時讀不到，已保留目前聯絡簿'
+            : '無法取得當天資料，聯絡簿未改寫')
+        setChangeDayMessage(soft)
+        setErrorMessage(keptCount > 0 ? null : soft)
       } else {
         const shown = result.summary?.dateLabel || today
         setChangeDayMessage(

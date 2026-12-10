@@ -333,14 +333,9 @@ function seedDemoIfEmpty_() {
 
 /** 匯入指定的今日作業（由 clasp 執行，無需帶參數） */
 function importAssignedHomework() {
-  var notices = [
-    '明考國國字注音100題，L4公民、模考生物、國L4大卷、數2-3',
-    '地卷x1',
-    '地習、講L4',
-    '國黃本p27～31（下週一交）',
-  ];
+  var notices = ['國習 P 52 53', '數習 3-2', '考國 L7 小卷（12/14）', '今：考生'];
   saveTodayNotices(notices);
-  return saveTodaySubjects(['國文', '英文', '生物', '地理']);
+  return saveTodaySubjects([]);
 }
 
 function getScrapeToken_() {
@@ -357,8 +352,8 @@ function importScrapedToday_(body) {
     return { ok: false, error: 'AUTH', message: '同步密鑰不正確' };
   }
 
-  var notices = normalizeNoticeList_((body && body.notices) || []);
-  var subjects = normalizeSubjectList_((body && body.subjects) || []);
+  var notices = stripPlaceholderNotices_((body && body.notices) || []);
+  var subjects = stripPlaceholderSubjects_((body && body.subjects) || []);
   if (!notices.length) {
     return { ok: false, error: 'EMPTY', message: '爬蟲沒有抓到聯絡事項' };
   }
@@ -444,6 +439,7 @@ function replaceRowsForDate_(sheet, dateKey, tz, texts) {
 /**
  * 「換天」：向舊版公佈欄取當天資料，依日期覆寫聯絡簿。
  * 不把昨天滾進來；來源標了別天則當天改為空白。
+ * 舊版 iframe 讀不到時：保留現有今日列，回傳 skippedWrite（前端以提示顯示，不整頁失敗）。
  */
 function changeDay() {
   ensureSchema_();
@@ -468,11 +464,18 @@ function changeDay() {
         todayKey +
         '，聯絡簿未改寫';
     } else {
-      notices = normalizeNoticeList_(fetched.notices);
-      subjects = normalizeSubjectList_(fetched.subjects);
+      notices = stripPlaceholderNotices_(normalizeNoticeList_(fetched.notices));
+      subjects = stripPlaceholderSubjects_(normalizeSubjectList_(fetched.subjects));
       saveTodayNotices(notices);
       saveTodaySubjects(subjects);
     }
+  } else {
+    var kept = getDailySummaryFast_();
+    fetched.message =
+      (fetched.message || '舊版公佈欄暫時讀不到') +
+      (kept.notices.length
+        ? '，已保留目前 ' + kept.notices.length + ' 則聯絡事項'
+        : '，今日尚無事項可顯示');
   }
 
   var summary = getDailySummaryFast_();
@@ -581,8 +584,8 @@ function syncFromLegacyBoard() {
     };
   }
 
-  var notices = fetched.notices || [];
-  var subjects = fetched.subjects || [];
+  var notices = stripPlaceholderNotices_(fetched.notices || []);
+  var subjects = stripPlaceholderSubjects_(fetched.subjects || []);
   if (fetched.dateLabel) {
     var sourceDate = normalizeDateKey_(String(fetched.dateLabel), tz);
     if (sourceDate && sourceDate !== todayKey) {
@@ -605,7 +608,7 @@ function syncFromLegacyBoard() {
     }
   }
 
-  // 覆寫今天列（即使為空也不回填昨天）
+  // 覆寫今天列（即使為空也不回填昨天；佔位文案視為空）
   saveTodayNotices(notices);
   saveTodaySubjects(subjects);
 
@@ -682,7 +685,7 @@ function fetchLegacyHtmlSummary_() {
   var pages = [];
   var seen = {};
   var queue = [base];
-  var maxPages = 4;
+  var maxPages = 6;
 
   while (queue.length && pages.length < maxPages) {
     var url = queue.shift();
@@ -696,21 +699,49 @@ function fetchLegacyHtmlSummary_() {
     for (var i = 0; i < iframes.length; i++) {
       if (!seen[iframes[i]]) queue.push(iframes[i]);
     }
+    var host = extractSandboxHost_(html);
+    if (host && !seen[host]) queue.push(host);
   }
 
+  var emptyToday = null;
   for (var p = 0; p < pages.length; p++) {
     var parsed = parseLegacyHtmlPage_(pages[p]);
-    if (parsed && parsed.notices.length) {
+    if (!parsed) continue;
+    var notices = stripPlaceholderNotices_(parsed.notices);
+    var subjects = stripPlaceholderSubjects_(parsed.subjects);
+    if (notices.length) {
       return {
-        notices: parsed.notices,
-        subjects: parsed.subjects,
+        notices: notices,
+        subjects: subjects,
         dateLabel: parsed.dateLabel || '',
         source: 'legacy_html',
         message: '已從舊版公佈欄網頁同步',
       };
     }
+    // 公佈欄明確顯示「今日尚無聯絡事項」也算讀到當天
+    if (parsed.notices.length || parsed.dateLabel) {
+      emptyToday = {
+        notices: [],
+        subjects: subjects,
+        dateLabel: parsed.dateLabel || '',
+        source: 'legacy_html_empty',
+        message: '公佈欄今天沒有聯絡事項',
+      };
+    }
   }
-  return null;
+  return emptyToday;
+}
+
+function extractSandboxHost_(html) {
+  var text = String(html || '');
+  var match =
+    text.match(/"sandboxHost"\s*:\s*"(https:[^"]+)"/) ||
+    text.match(/sandboxHost\\?"\s*:\s*\\?"(https:[^\\"']+)/);
+  if (!match) return '';
+  return String(match[1] || '')
+    .replace(/\\\//g, '/')
+    .replace(/\\u003d/g, '=')
+    .trim();
 }
 
 function fetchUrlText_(url) {
@@ -1026,6 +1057,41 @@ function normalizeSubjectList_(raw) {
     if (!s || seen[s]) continue;
     seen[s] = true;
     out.push(s);
+  }
+  return out;
+}
+
+/** 舊版空班常寫「今日尚無聯絡事項。」，不當成真實作業 */
+function isPlaceholderNotice_(text) {
+  var t = String(text || '').replace(/[。．.！!？?\s]/g, '');
+  return (
+    !t ||
+    t === '今日尚無聯絡事項' ||
+    t === '尚無聯絡事項' ||
+    t === '無' ||
+    t === '無事項'
+  );
+}
+
+function isPlaceholderSubject_(text) {
+  var t = String(text || '').replace(/[。．.！!？?\s]/g, '');
+  return !t || t === '今日各科無登載成績' || t === '無' || t === '無科目';
+}
+
+function stripPlaceholderNotices_(list) {
+  var raw = normalizeNoticeList_(list);
+  var out = [];
+  for (var i = 0; i < raw.length; i++) {
+    if (!isPlaceholderNotice_(raw[i])) out.push(raw[i]);
+  }
+  return out;
+}
+
+function stripPlaceholderSubjects_(list) {
+  var raw = normalizeSubjectList_(list);
+  var out = [];
+  for (var i = 0; i < raw.length; i++) {
+    if (!isPlaceholderSubject_(raw[i])) out.push(raw[i]);
   }
   return out;
 }
