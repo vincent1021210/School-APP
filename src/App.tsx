@@ -20,10 +20,12 @@ export default function App() {
     refreshing,
     syncingLegacy,
     changingDay,
-    changeDayMessage,
+    viewDate,
+    viewingToday,
     refresh,
     syncLegacy,
-    changeDay,
+    shiftDay,
+    goToday,
     noticeCount,
     subjectCount,
   } = useDailySummary(auth.authenticated)
@@ -105,12 +107,16 @@ export default function App() {
             summary={summary}
             status={status}
             errorMessage={errorMessage}
+            viewDate={viewDate}
+            viewingToday={viewingToday}
             changingDay={changingDay}
-            changeDayMessage={changeDayMessage}
             refreshing={refreshing}
             onGoSync={() => setTab('sync')}
-            onChangeDay={() => {
-              void changeDay()
+            onShiftDay={(delta) => {
+              void shiftDay(delta)
+            }}
+            onGoToday={() => {
+              void goToday()
             }}
             onRefresh={() => {
               void refresh()
@@ -126,7 +132,6 @@ export default function App() {
             subjectCount={subjectCount}
             refreshing={refreshing}
             syncingLegacy={syncingLegacy}
-            changingDay={changingDay}
             userLabel={auth.user?.displayName ?? null}
             userEmail={auth.user?.email ?? null}
             onRefresh={() => {
@@ -134,9 +139,6 @@ export default function App() {
             }}
             onSyncFromLegacy={() => {
               void syncLegacy()
-            }}
-            onChangeDay={() => {
-              void changeDay()
             }}
             onLogout={() => {
               void auth.logout()

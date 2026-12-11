@@ -1,74 +1,86 @@
+import { formatDisplayDate, isSameCalendarDay, localTodayKey } from '../api/contactBook'
 import type { DailySummary, FetchStatus } from '../types'
 
 type Props = {
   summary: DailySummary | null
   status: FetchStatus
   errorMessage: string | null
+  viewDate: string
+  viewingToday: boolean
   changingDay?: boolean
-  changeDayMessage?: string | null
   refreshing?: boolean
   onGoSync: () => void
-  onChangeDay?: () => void
+  onShiftDay: (delta: -1 | 1) => void
+  onGoToday?: () => void
   onRefresh?: () => void
-}
-
-function formatDateLabel(summary: DailySummary | null): string {
-  if (summary?.dateLabel) return summary.dateLabel
-  return new Date().toLocaleDateString('zh-TW', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'short',
-  })
 }
 
 export function TodayScreen({
   summary,
   status,
   errorMessage,
+  viewDate,
+  viewingToday,
   changingDay = false,
-  changeDayMessage = null,
   refreshing = false,
   onGoSync,
-  onChangeDay,
+  onShiftDay,
+  onGoToday,
   onRefresh,
 }: Props) {
   const notices = summary?.notices ?? []
   const subjects = summary?.subjects ?? []
   const loading = status === 'loading' && !summary
   const busy = changingDay || loading || refreshing
+  const title = viewingToday ? '今日放學公佈欄' : '聯絡簿（歷史）'
+  const dateText = formatDisplayDate(summary?.dateLabel || viewDate || localTodayKey())
 
   return (
     <section className="screen today-screen">
       <header className="page-header">
         <p className="eyebrow">班級家庭聯絡簿</p>
-        <h1>今日放學公佈欄</h1>
-        <p className="date-line">{formatDateLabel(summary)}</p>
-        {onChangeDay && (
-          <div className="change-day-row">
-            <button
-              type="button"
-              className="btn primary wide"
-              onClick={onChangeDay}
-              disabled={busy}
-            >
-              {changingDay ? '正在換成當天…' : '換天'}
-            </button>
-            <p className="muted change-day-hint">
-              按下後會向公佈欄取「當天」資料，並依日期替換聯絡簿。
-            </p>
-            {changeDayMessage && (
-              <p className="login-hint muted" role="status">
-                {changeDayMessage}
-              </p>
+        <h1>{title}</h1>
+        <div className="day-nav" role="group" aria-label="切換日期">
+          <button
+            type="button"
+            className="btn day-nav-btn"
+            onClick={() => onShiftDay(-1)}
+            disabled={busy}
+            aria-label="前一天"
+          >
+            ‹
+          </button>
+          <div className="day-nav-center">
+            <p className="date-line">{dateText}</p>
+            {!viewingToday && onGoToday && (
+              <button
+                type="button"
+                className="btn ghost day-nav-today"
+                onClick={onGoToday}
+                disabled={busy}
+              >
+                回到今天
+              </button>
             )}
           </div>
-        )}
+          <button
+            type="button"
+            className="btn day-nav-btn"
+            onClick={() => onShiftDay(1)}
+            disabled={busy}
+            aria-label="後一天"
+          >
+            ›
+          </button>
+        </div>
+        <p className="muted change-day-hint">
+          左鍵看前一天，右鍵看後一天。昨天若沒出聯絡簿，可往左找回。
+        </p>
       </header>
 
       {loading && (
         <div className="panel muted-panel" role="status">
-          正在載入今日資料…
+          正在載入聯絡簿…
         </div>
       )}
 
@@ -99,25 +111,15 @@ export function TodayScreen({
       )}
 
       <div className="panel">
-        <h2>今日聯絡事項</h2>
+        <h2>{viewingToday ? '今日聯絡事項' : '當日聯絡事項'}</h2>
         {notices.length === 0 ? (
           <div className="empty-notices">
             <p className="empty-copy">
               {summary
-                ? `今日尚無聯絡事項（已同步${summary.dateLabel ? ` · ${summary.dateLabel}` : ''}）。會自動再抓當天。`
-                : '尚無快取資料。請更新或換天。'}
+                ? `${isSameCalendarDay(summary.dateLabel) ? '今日' : '這天'}尚無聯絡事項。`
+                : '尚無快取資料。請更新或切換日期。'}
             </p>
             <div className="row-actions">
-              {onChangeDay && (
-                <button
-                  type="button"
-                  className="btn primary"
-                  onClick={onChangeDay}
-                  disabled={busy}
-                >
-                  {changingDay ? '正在換成當天…' : '換天'}
-                </button>
-              )}
               {onRefresh && (
                 <button
                   type="button"
@@ -143,9 +145,9 @@ export function TodayScreen({
       </div>
 
       <div className="panel">
-        <h2>今日成績登載科目</h2>
+        <h2>{viewingToday ? '今日成績登載科目' : '當日成績登載科目'}</h2>
         {subjects.length === 0 ? (
-          <p className="empty-copy">今日各科無登載成績</p>
+          <p className="empty-copy">各科無登載成績</p>
         ) : (
           <p className="subject-line">{subjects.join('、')}</p>
         )}

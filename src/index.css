@@ -264,8 +264,40 @@ a {
   color: var(--muted);
 }
 
-.change-day-row {
+.day-nav {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  gap: 10px;
+  align-items: center;
   margin-top: 14px;
+}
+
+.day-nav-btn {
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 16px;
+  font-size: 1.8rem;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.day-nav-center {
+  text-align: center;
+  min-width: 0;
+}
+
+.day-nav-center .date-line {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.day-nav-today {
+  margin-top: 6px;
+  padding: 4px 12px;
+  font-size: 0.85rem;
 }
 
 .change-day-hint {

@@ -249,11 +249,40 @@ async function fetchGasAction(
   return fetchJsonp(url.toString(), timeoutMs)
 }
 
-export async function fetchDailySummary(): Promise<DailySummary> {
-  const parsed = await fetchGasAction('getDailySummary')
+export async function fetchDailySummary(dateKey?: string): Promise<DailySummary> {
+  const key = normalizeDateKey(dateKey) || localTodayKey()
+  const parsed = await fetchGasAction('getDailySummary', { date: key })
   const summary = normalizeSummary(parsed)
-  saveCache(summary)
+  // 只有「今天」才寫進預設快取，避免左右切到昨天後首頁被蓋掉
+  if (isSameCalendarDay(summary.dateLabel || key)) {
+    saveCache(summary, { allowEmpty: true })
+  }
   return summary
+}
+
+/** 台北日曆加減天，回傳 yyyy/MM/dd */
+export function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const key = normalizeDateKey(dateKey) || localTodayKey()
+  const match = key.match(/^(\d{4})\/(\d{2})\/(\d{2})$/)
+  if (!match) return localTodayKey()
+  const stamp = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + deltaDays)
+  const d = new Date(stamp)
+  const y = d.getUTCFullYear()
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(d.getUTCDate()).padStart(2, '0')
+  return `${y}/${m}/${day}`
+}
+
+export function formatDisplayDate(dateKey?: string | null): string {
+  const key = normalizeDateKey(dateKey) || localTodayKey()
+  const match = key.match(/^(\d{4})\/(\d{2})\/(\d{2})$/)
+  if (!match) return key
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  const weekday = new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'UTC',
+    weekday: 'short',
+  }).format(date)
+  return `${Number(match[1])}年${Number(match[2])}月${Number(match[3])}日（${weekday}）`
 }
 
 export type LegacySyncResult = {

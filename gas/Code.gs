@@ -25,6 +25,9 @@ var DAILY_SYNC_HANDLER = 'ensureTodayReadyForced';
 var DEFAULT_SCRAPE_TOKEN = 'school-app-legacy-scrape-v1';
 /** 每日聯絡簿寄件帳號（Gmail 別名或部署者帳號） */
 var MAIL_FROM = 'patspats799@gmail.com';
+/** 舊版 iframe 讀不到時，改觸發 GitHub Actions 瀏覽器爬蟲 */
+var GITHUB_REPO = 'vincent1021210/School-APP';
+var GITHUB_WORKFLOW_FILE = 'daily-legacy-sync.yml';
 
 function doGet(e) {
   ensureSchema_();
@@ -58,7 +61,7 @@ function handleApi_(action, params) {
   var callback = params && params.callback;
   try {
     if (action === 'getDailySummary' || action === 'summary') {
-      return json_(getDailySummaryFast_(), callback);
+      return json_(getDailySummaryFast_(params && params.date), callback);
     }
     if (action === 'health') {
       return json_(
@@ -133,10 +136,16 @@ function getDailySummary() {
   return getDailySummaryFast_();
 }
 
-function getDailySummaryFast_() {
+/**
+ * 讀取指定日期的聯絡簿摘要。
+ * dateRaw 可為 yyyy/MM/dd；空白則今天。
+ */
+function getDailySummaryFast_(dateRaw) {
   var tz = Session.getScriptTimeZone();
   var todayKey = Utilities.formatDate(new Date(), tz, 'yyyy/MM/dd');
-  var cacheKey = 'dailySummary:' + todayKey;
+  var dayKey = dateRaw ? normalizeDateKey_(String(dateRaw), tz) : todayKey;
+  if (!dayKey) dayKey = todayKey;
+  var cacheKey = 'dailySummary:' + dayKey;
   var cache = CacheService.getScriptCache();
   var hit = cache.get(cacheKey);
   if (hit) {
@@ -146,12 +155,13 @@ function getDailySummaryFast_() {
   }
 
   var ss = getSpreadsheet_();
-  var notices = readNoticesForDate_(ss, todayKey);
-  var subjects = readSubjectsForDate_(ss, todayKey);
+  var notices = readNoticesForDate_(ss, dayKey);
+  var subjects = readSubjectsForDate_(ss, dayKey);
   var payload = {
     notices: notices,
     subjects: subjects,
-    dateLabel: todayKey,
+    dateLabel: dayKey,
+    isToday: dayKey === todayKey,
     updatedAt: new Date().toISOString(),
     cacheHit: false,
   };
@@ -255,12 +265,14 @@ function ensureSchema_() {
       ['舊版試算表ID', ''],
       ['同步密鑰', DEFAULT_SCRAPE_TOKEN],
       ['寄件信箱', MAIL_FROM],
+      ['GitHub權杖', ''],
     ]);
   } else {
     ensureMetaKey_(meta, '舊版公佈欄網址', LEGACY_EXEC_URL);
     ensureMetaKey_(meta, '舊版試算表ID', '');
     ensureMetaKey_(meta, '同步密鑰', DEFAULT_SCRAPE_TOKEN);
     ensureMetaKey_(meta, '寄件信箱', MAIL_FROM);
+    ensureMetaKey_(meta, 'GitHub權杖', '');
   }
 
   var mail = ss.getSheetByName(SHEET_MAIL);
