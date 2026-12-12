@@ -176,7 +176,8 @@ try {
     subjectCount: scraped.subjects.length,
   }
 
-  if (process.env.SKIP_IMPORT !== '1' && scraped.notices.length) {
+  // 即使公佈欄是「今日尚無聯絡事項」也要寫入，才能清空被滾進來的昨天作業
+  if (process.env.SKIP_IMPORT !== '1') {
     const imported = await postToGas({
       action: 'importScrapedToday',
       token: SCRAPE_TOKEN,
@@ -189,6 +190,8 @@ try {
       dateLabel: imported.dateLabel,
       noticeCount: imported.noticeCount,
       subjectCount: imported.subjectCount,
+      cleared: imported.cleared === true,
+      message: imported.message,
     }
   }
 } catch (err) {

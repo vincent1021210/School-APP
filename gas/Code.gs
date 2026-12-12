@@ -366,22 +366,22 @@ function importScrapedToday_(body) {
 
   var notices = stripPlaceholderNotices_((body && body.notices) || []);
   var subjects = stripPlaceholderSubjects_((body && body.subjects) || []);
-  if (!notices.length) {
-    return { ok: false, error: 'EMPTY', message: '爬蟲沒有抓到聯絡事項' };
-  }
-
+  // 公佈欄寫「今日尚無聯絡事項」時也要覆寫成空白，避免週末仍顯示昨天作業
   saveTodayNotices(notices);
   saveTodaySubjects(subjects);
   var summary = getDailySummaryFast_();
   return {
     ok: true,
     source: 'legacy_browser_scrape',
-    message: '已從舊版公佈欄網頁（瀏覽器爬蟲）寫入當天',
+    message: notices.length
+      ? '已從舊版公佈欄網頁（瀏覽器爬蟲）寫入當天'
+      : '公佈欄今天沒有聯絡事項，已清空當天',
     dateLabel: summary.dateLabel,
     noticeCount: summary.notices.length,
     subjectCount: summary.subjects.length,
     summary: summary,
     rolledForward: false,
+    cleared: notices.length === 0,
   };
 }
 
@@ -516,7 +516,8 @@ function ensureTodayReadyForced() {
  * 每日確保「當天」有可顯示資料：
  * 1) 今天已有事項且未 force：直接回傳（進 App 快速路徑）
  * 2) force 或今天空白：先嘗試從舊版公佈欄同步
- * 3) 若今天仍無事項：把最近一日內容滾到今天（避免跨日變空白）
+ * 3) 若公佈欄已明確回覆（含「無作業」）或週末：不把昨天滾進來
+ * 4) 平日且公佈欄讀不到、今天仍空：才把最近一日滾到今天
  */
 function ensureTodayReady(forceSync) {
   ensureSchema_();
@@ -552,6 +553,34 @@ function ensureTodayReady(forceSync) {
     };
   }
 
+  // 公佈欄已讀到「今天空白」：維持空白，不要拿昨天作業來充數
+  if (!syncResult.skippedWrite) {
+    return {
+      ok: true,
+      source: syncResult.source || 'empty',
+      message: syncResult.message || '今天尚無聯絡事項',
+      dateLabel: todayKey,
+      noticeCount: 0,
+      subjectCount: summary.subjects.length,
+      summary: summary,
+      rolledForward: false,
+    };
+  }
+
+  // 週末本來就常沒作業；讀不到公佈欄時也不要把週五滾進來
+  if (isWeekendDateKey_(todayKey, tz)) {
+    return {
+      ok: true,
+      source: 'weekend_empty',
+      message: '週末沒有聯絡事項',
+      dateLabel: todayKey,
+      noticeCount: 0,
+      subjectCount: summary.subjects.length,
+      summary: summary,
+      rolledForward: false,
+    };
+  }
+
   var rolled = rollForwardLatestToToday_();
   summary = getDailySummaryFast_();
   return {
@@ -567,6 +596,17 @@ function ensureTodayReady(forceSync) {
     rolledForward: !!rolled.didRoll,
     fromDate: rolled.fromDate || '',
   };
+}
+
+function isWeekendDateKey_(dateKey, tz) {
+  var parts = String(dateKey || '').split('/');
+  if (parts.length !== 3) return false;
+  var d = new Date(
+    Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0),
+  );
+  if (isNaN(d.getTime())) return false;
+  var weekday = Number(Utilities.formatDate(d, 'UTC', 'u')); // 1=Mon … 7=Sun
+  return weekday === 6 || weekday === 7;
 }
 
 /**
