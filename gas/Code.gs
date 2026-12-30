@@ -104,6 +104,12 @@ function handleApi_(action, params) {
     if (action === 'installDailySyncTrigger') {
       return json_(installDailySyncTrigger(), callback);
     }
+    if (action === 'installDailyMailTrigger') {
+      if (String(params.token || '') !== getScrapeToken_()) {
+        return json_({ ok: false, error: 'AUTH', message: '同步密鑰不正確' }, callback);
+      }
+      return json_(installDailyMailTrigger(), callback);
+    }
     if (action === 'subscribeMail') {
       return json_(subscribeMail_(params.email, params.note), callback);
     }
@@ -1225,7 +1231,7 @@ function subscribeMail_(rawEmail, note) {
     ok: true,
     subscribed: true,
     email: email,
-    message: '已開啟每天 06:00 寄送今日聯絡簿',
+    message: '已開啟每天 18:00 寄送今日聯絡簿',
   };
 }
 
@@ -1321,7 +1327,7 @@ function buildDailyMailBodies_(summary) {
     '<p style="color:#0f766e;margin:0 0 16px">' +
       escapeMailHtml_(subjects.length ? subjects.join('、') : '無') +
       '</p>',
-    '<p style="color:#6b7280;font-size:13px">每天 06:00 自動寄送 · 班級家庭聯絡簿</p>',
+    '<p style="color:#6b7280;font-size:13px">每天 18:00 自動寄送 · 班級家庭聯絡簿</p>',
     '</div>',
   ].join('');
 
@@ -1376,9 +1382,15 @@ function markMailSentToday_(todayKey) {
 }
 
 /** 編輯器請選這個執行（會跳出授權；允許後立刻寄給已訂閱信箱） */
-function sendDailyMailNow() {
+function sendDailyMailNow(e) {
   // 不可 try/catch：沒授權時必須讓編輯器跳出「審查權限」
   MailApp.getRemainingDailyQuota();
+  var hour = Number(Utilities.formatDate(new Date(), 'Asia/Taipei', 'H'));
+  // 舊的早上觸發器若還在：改排到 18:00，早上不再寄
+  if (e && e.triggerUid && hour < 17) {
+    installDailyMailTrigger();
+    return { ok: true, skipped: 'rescheduled_to_18', message: '已改為每天 18:00 寄送' };
+  }
   var result = sendDailyContactBookMail_();
   if (result && result.skipped) return result;
   if (!result || result.failed || !result.sent) {
@@ -1397,7 +1409,7 @@ function removeDailyMailTriggers_() {
   }
 }
 
-/** 用 patspats799 這個專案執行一次：每天台北 06:00 寄，07:30／12:10 空白則補寄 */
+/** 用 patspats799 這個專案執行一次：每天台北 18:00 寄，19:30／21:10 空白則補寄 */
 function installDailyMailTrigger() {
   if (!isAllowedMailSender_()) {
     removeDailyMailTriggers_();
@@ -1406,24 +1418,24 @@ function installDailyMailTrigger() {
   MailApp.getRemainingDailyQuota();
   removeDailyMailTriggers_();
   var tz = 'Asia/Taipei';
-  ScriptApp.newTrigger('sendDailyMailNow').timeBased().atHour(6).everyDays(1).inTimezone(tz).create();
+  ScriptApp.newTrigger('sendDailyMailNow').timeBased().atHour(18).everyDays(1).inTimezone(tz).create();
   ScriptApp.newTrigger('sendDailyMailNow')
     .timeBased()
-    .atHour(7)
+    .atHour(19)
     .nearMinute(30)
     .everyDays(1)
     .inTimezone(tz)
     .create();
   ScriptApp.newTrigger('sendDailyMailNow')
     .timeBased()
-    .atHour(12)
+    .atHour(21)
     .nearMinute(10)
     .everyDays(1)
     .inTimezone(tz)
     .create();
   return {
     ok: true,
-    message: '已安裝每天 06:00、07:30、12:10（Asia/Taipei）寄信／補寄觸發器',
+    message: '已安裝每天 18:00、19:30、21:10（Asia/Taipei）寄信／補寄觸發器',
     handler: 'sendDailyMailNow',
   };
 }
@@ -1438,7 +1450,7 @@ function disableDailyMailFromThisProject() {
   };
 }
 
-/** GitHub Actions 台北 06:00 或手動呼叫 */
+/** GitHub Actions 台北 18:00 或手動呼叫 */
 function sendDailyContactBookMail_() {
   if (!isAllowedMailSender_()) {
     return {
@@ -1493,7 +1505,7 @@ function sendDailyContactBookMail_() {
       skipped: 'empty_today',
       dateLabel: todayKey,
       noticeCount: 0,
-      message: '今天尚無聯絡事項，暫不寄信（07:30／12:10 會再試）',
+      message: '今天尚無聯絡事項，暫不寄信（19:30／21:10 會再試）',
     };
   }
 

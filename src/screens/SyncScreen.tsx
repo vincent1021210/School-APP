@@ -96,7 +96,7 @@ export function SyncScreen({
       }
       setSubscribed(true)
       setMailError(false)
-      setMailMessage(result.message ?? '已開啟每天 06:00 寄送。')
+      setMailMessage(result.message ?? '已開啟每天 18:00 寄送。')
     } catch (err) {
       setMailError(true)
       setMailMessage(err instanceof Error ? err.message : '訂閱失敗')
@@ -216,8 +216,8 @@ export function SyncScreen({
       </div>
 
       <form className="panel" onSubmit={(e) => void handleSubscribe(e)}>
-        <h2>每天 06:00 自動寄聯絡簿</h2>
-        <p className="muted">先輸入 Gmail，每天早上會把「當天」聯絡事項寄到這個信箱。</p>
+        <h2>每天 18:00 自動寄聯絡簿</h2>
+        <p className="muted">先輸入 Gmail，每天晚上 6:00 會把「當天」聯絡事項寄到這個信箱。</p>
         <label className="field">
           <span>Gmail</span>
           <input
@@ -234,7 +234,7 @@ export function SyncScreen({
           {subscribed ? '目前：已開啟每日寄送' : '目前：尚未開啟'}
         </p>
         <button type="submit" className="btn primary wide" disabled={mailBusy}>
-          {mailBusy ? '儲存中…' : '儲存並每天 06:00 寄送'}
+          {mailBusy ? '儲存中…' : '儲存並每天 18:00 寄送'}
         </button>
         {subscribed && (
           <button

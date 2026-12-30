@@ -1,8 +1,8 @@
-name: Daily contact-book email 06:00
+name: Daily contact-book email 18:00
 
 on:
   schedule:
-    - cron: '0 22 * * *' # 06:00 Taipei
+    - cron: '0 10 * * *' # 18:00 Taipei
   workflow_dispatch:
 
 jobs:
@@ -34,4 +34,4 @@ jobs:
           node scripts/scrape-legacy-board.mjs || true
 
       - name: Skip GitHub mail (sent by Apps Script trigger)
-        run: echo "Daily mail is sent by the patspats799 Apps Script 06:00 trigger."
+        run: echo "Daily mail is sent by the patspats799 Apps Script 18:00 trigger."
